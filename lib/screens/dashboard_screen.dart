@@ -1,129 +1,84 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
-import 'billing_screen.dart';
-import 'inventory_screen.dart';
-import 'product_manager_screen.dart';
-import 'reports_screen.dart';
+import 'package:provider/provider.dart';
+import 'package:kaffy_coffee/providers/app_provider.dart';
+import 'package:kaffy_coffee/screens/menu_screen.dart';
+import 'package:kaffy_coffee/screens/counter_screen.dart';
+import 'package:kaffy_coffee/screens/more_screen.dart';
+import 'package:kaffy_coffee/widgets/custom_button.dart';
 
-class DashboardScreen extends StatelessWidget {
+class DashboardScreen extends StatefulWidget {
+  const DashboardScreen({Key? key}) : super(key: key);
+
+  @override
+  _DashboardScreenState createState() => _DashboardScreenState();
+}
+
+class _DashboardScreenState extends State<DashboardScreen> {
+  bool showWelcome = true;
+  int _selectedIndex = 0;
+
+  final List<Widget> _screens = [
+    const MenuScreen(),
+    const CounterScreen(),
+    const MoreScreen(),
+  ];
+
+  void _onItemTapped(int index) {
+    setState(() {
+      _selectedIndex = index;
+      showWelcome = false;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
-    final String? userRole =
-        ModalRoute.of(context)?.settings.arguments as String?;
-
+    final provider = Provider.of<AppProvider>(context);
     return Scaffold(
-      backgroundColor: Color(0xFFFFF8E1),
-      appBar: AppBar(
-        title: Text('Kaffy Dashboard', style: GoogleFonts.poppins()),
-        backgroundColor: Colors.amber[800],
-        foregroundColor: Colors.white,
-        actions: [
-          IconButton(
-            icon: Icon(Icons.logout),
-            onPressed: () => Navigator.pushReplacementNamed(context, '/'),
-          ),
-        ],
-      ),
-      body: Padding(
-        padding: EdgeInsets.all(24),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(Icons.local_cafe, size: 100, color: Colors.amber[800]),
-            SizedBox(height: 32),
-            Text(
-              'Welcome to Kaffy Coffee!',
-              style: GoogleFonts.poppins(
-                  fontSize: 28,
-                  fontWeight: FontWeight.w700,
-                  color: Colors.amber[800]),
-            ),
-            SizedBox(height: 8),
-            Text('Role: $userRole',
-                style:
-                    GoogleFonts.poppins(fontSize: 18, color: Colors.grey[600])),
-            SizedBox(height: 48),
-            // START BILLING
-            SizedBox(
-              width: double.infinity,
-              height: 60,
-              child: ElevatedButton.icon(
-                onPressed: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                        builder: (context) =>
-                            BillingScreen(userRole: userRole ?? 'cashier'))),
-                icon: Icon(Icons.add_shopping_cart),
-                label: Text('START BILLING ☕',
-                    style: GoogleFonts.poppins(
-                        fontSize: 18, fontWeight: FontWeight.bold)),
-                style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.amber[600],
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16)),
-                    elevation: 8),
+      appBar: AppBar(title: const Text('Kaffy Coffee')),
+      body: showWelcome
+          ? const Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.coffee, size: 50, color: Colors.brown),
+                  SizedBox(height: 10),
+                  Text(
+                    'Welcome to Kaffy Coffee!',
+                    style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
+                  ),
+                ],
               ),
-            ),
-            if (userRole == 'admin') ...[
-              SizedBox(height: 16),
-              SizedBox(
-                width: double.infinity,
-                height: 56,
-                child: ElevatedButton.icon(
-                  onPressed: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                          builder: (context) => InventoryScreen())),
-                  icon: Icon(Icons.inventory_2),
-                  label: Text('INVENTORY 📦', style: GoogleFonts.poppins()),
-                  style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.green,
-                      shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(16)),
-                      elevation: 8),
-                ),
-              ),
-              SizedBox(height: 16),
-              SizedBox(
-                width: double.infinity,
-                height: 56,
-                child: ElevatedButton.icon(
-                  onPressed: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                          builder: (context) => ProductManagerScreen())),
-                  icon: Icon(Icons.edit),
-                  label:
-                      Text('PRODUCT MANAGER 👑', style: GoogleFonts.poppins()),
-                  style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.purple,
-                      foregroundColor: Colors.white,
-                      shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(16)),
-                      elevation: 8),
-                ),
-              ),
-              SizedBox(height: 16),
-              SizedBox(
-                width: double.infinity,
-                height: 56,
-                child: ElevatedButton.icon(
-                  onPressed: () => Navigator.push(context,
-                      MaterialPageRoute(builder: (context) => ReportsScreen())),
-                  icon: Icon(Icons.analytics),
-                  label: Text('REPORTS 📊', style: GoogleFonts.poppins()),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.blue[600],
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16)),
-                    elevation: 8,
+            )
+          : Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.all(16.0),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                          'Sales: \$${provider.orders.fold(0.0, (double sum, order) {
+                        double price = order.product.sizePrices[order.size]! +
+                            order.product.tempPrices[order.temperature]!;
+                        return sum + (price * order.quantity);
+                      }).toStringAsFixed(2)}'),
+                      Text('Customer Count: ${provider.orders.length}'),
+                    ],
                   ),
                 ),
-              ),
-            ],
-          ],
-        ),
+                Expanded(child: _screens[_selectedIndex]),
+              ],
+            ),
+      bottomNavigationBar: BottomNavigationBar(
+        items: const [
+          BottomNavigationBarItem(icon: Icon(Icons.menu_book), label: 'Menu'),
+          BottomNavigationBarItem(
+              icon: Icon(Icons.calculate), label: 'Counter'),
+          BottomNavigationBarItem(icon: Icon(Icons.more_horiz), label: 'More'),
+        ],
+        currentIndex: _selectedIndex,
+        selectedItemColor: Colors.brown,
+        onTap: _onItemTapped,
       ),
     );
   }

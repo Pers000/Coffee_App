@@ -1,268 +1,218 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
-import '../services/inventory_service.dart';
-import '../models/ingredient.dart';
+import 'package:provider/provider.dart';
+import 'package:kaffy_coffee/models/inventory_item.dart';
+import 'package:kaffy_coffee/providers/app_provider.dart';
+import 'package:kaffy_coffee/widgets/custom_button.dart';
+import 'package:intl/intl.dart';
 
-class InventoryScreen extends StatefulWidget {
-  @override
-  _InventoryScreenState createState() => _InventoryScreenState();
-}
+class InventoryScreen extends StatelessWidget {
+  const InventoryScreen({Key? key}) : super(key: key);
 
-class _InventoryScreenState extends State<InventoryScreen> {
-  final InventoryService _inventoryService = InventoryService.instance;
-  final _nameController = TextEditingController();
-  final _unitController = TextEditingController();
-  final _quantityController = TextEditingController();
-  final _priceController = TextEditingController();
-  final _categoryController = TextEditingController();
-  List<Ingredient> inventory = [];
+  void _addEditItem(BuildContext context, {InventoryItem? item}) async {
+    final nameController = TextEditingController(text: item?.productName ?? '');
+    final quantityController =
+        TextEditingController(text: (item?.quantity ?? 0.0).toStringAsFixed(2));
+    final unitsController =
+        TextEditingController(text: '1'); // Simplified initial value
+    String unitOfMeasurement = item?.unit ?? 'g';
+    DateTime? expiryDate = item?.expiryDate;
 
-  @override
-  void initState() {
-    super.initState();
-    _loadInventory();
+    await showDialog(
+      context: context,
+      builder: (context) {
+        return StatefulBuilder(
+          builder: (context, setState) {
+            return AlertDialog(
+              title: Text(item == null ? 'Add Item' : 'Edit Item'),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextField(
+                      controller: nameController,
+                      decoration: const InputDecoration(labelText: 'Item Name'),
+                    ),
+                    TextField(
+                      controller: quantityController,
+                      decoration:
+                          const InputDecoration(labelText: 'Quantity per Unit'),
+                      keyboardType:
+                          TextInputType.numberWithOptions(decimal: true),
+                    ),
+                    // Fixed overflow by using Expanded and Flexible
+                    SizedBox(
+                      height: 80, // Fixed height for the row
+                      child: Row(
+                        children: [
+                          Expanded(
+                            flex: 1,
+                            child: TextField(
+                              controller: unitsController,
+                              decoration: const InputDecoration(
+                                  labelText: 'Number of Units'),
+                              keyboardType: TextInputType.number,
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          const Flexible(
+                            child: Text('Unit of Measurement: '),
+                          ),
+                          Expanded(
+                            flex: 1,
+                            child: DropdownButton<String>(
+                              value: unitOfMeasurement,
+                              items: ['g', 'ml', 'l', 'kl']
+                                  .map((u) => DropdownMenuItem(
+                                      value: u, child: Text(u)))
+                                  .toList(),
+                              onChanged: (value) =>
+                                  setState(() => unitOfMeasurement = value!),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: () async {
+                        DateTime? picked = await showDatePicker(
+                          context: context,
+                          initialDate: expiryDate ?? DateTime.now(),
+                          firstDate: DateTime.now(),
+                          lastDate: DateTime(2030),
+                        );
+                        if (picked != null) setState(() => expiryDate = picked);
+                      },
+                      child: Text(expiryDate != null
+                          ? 'Expiry: ${DateFormat('yyyy-MM-dd').format(expiryDate!)}'
+                          : 'Set Expiry Date (Optional)'),
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                CustomButton(
+                  text: 'Save',
+                  onPressed: () {
+                    if (nameController.text.isNotEmpty) {
+                      double quantityPerUnit =
+                          double.tryParse(quantityController.text) ?? 0.0;
+                      int numberOfUnits =
+                          int.tryParse(unitsController.text) ?? 1;
+                      double totalQuantity = quantityPerUnit * numberOfUnits;
+                      if (totalQuantity > 0) {
+                        Provider.of<AppProvider>(context, listen: false)
+                            .updateInventory(
+                          nameController.text,
+                          totalQuantity - (item?.quantity ?? 0.0),
+                          unit: unitOfMeasurement,
+                          expiryDate: expiryDate,
+                        );
+                        Navigator.pop(context);
+                      } else {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                                content: Text(
+                                    'Total quantity must be greater than 0')));
+                      }
+                    }
+                  },
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
   }
 
-  Future<void> _loadInventory() async {
-    final items = await _inventoryService.getInventory();
-    setState(() => inventory = items);
+  void _viewItem(BuildContext context, String productName) {
+    final provider = Provider.of<AppProvider>(context, listen: false);
+    final records = provider.getInventoryRecords(productName);
+
+    if (records.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('No records found for this item.')));
+      return;
+    }
+
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('$productName Records'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: records
+                .map((record) => ListTile(
+                      title: Text(
+                          '${record.quantity.toStringAsFixed(2)} ${record.unit}'),
+                      subtitle: Text(record.expiryDate != null
+                          ? DateFormat('yyyy-MM-dd').format(record.expiryDate!)
+                          : 'No Expiry'),
+                      trailing: record.expiryDate != null &&
+                              record.expiryDate!.isBefore(DateTime.now())
+                          ? const Icon(Icons.warning, color: Colors.red)
+                          : null,
+                      onTap: () => _addEditItem(context, item: record),
+                    ))
+                .toList(),
+          ),
+        ),
+        actions: [
+          CustomButton(
+            text: 'Close',
+            onPressed: () => Navigator.pop(context),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
+    final provider = Provider.of<AppProvider>(context);
+    final inventory = provider.inventory;
+
     return Scaffold(
-      backgroundColor: Color(0xFFF5F5F5),
       appBar: AppBar(
-        title: Text('Inventory 📦', style: GoogleFonts.poppins()),
-        backgroundColor: Colors.green,
-        foregroundColor: Colors.white,
+        title: const Text('Inventory'),
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back),
+          onPressed: () => Navigator.pushNamedAndRemoveUntil(
+              context, '/menu', (route) => false),
+        ),
       ),
-      body: Column(
-        children: [
-          Expanded(
-            child: ListView.builder(
+      body: inventory.isEmpty
+          ? const Center(
+              child: Text('No items in inventory. Add an item to start.'))
+          : ListView.builder(
               itemCount: inventory.length,
               itemBuilder: (context, index) {
                 final item = inventory[index];
-                return Dismissible(
-                  key: Key(item.id.toString()),
-                  direction: DismissDirection.endToStart,
-                  background: Container(
-                    color: Colors.red,
-                    alignment: Alignment.centerRight,
-                    padding: EdgeInsets.only(right: 20),
-                    child: Icon(Icons.delete, color: Colors.white),
-                  ),
-                  onDismissed: (direction) => _deleteItem(item),
-                  confirmDismiss: (direction) => showDialog(
-                    context: context,
-                    builder: (context) => AlertDialog(
-                      title: Text('Delete ${item.name}?'),
-                      content: Text('This cannot be undone.'),
-                      actions: [
-                        TextButton(
-                            onPressed: () => Navigator.pop(context, false),
-                            child: Text('Cancel')),
-                        TextButton(
-                            onPressed: () => Navigator.pop(context, true),
-                            child: Text('Delete',
-                                style: TextStyle(color: Colors.red))),
-                      ],
-                    ),
-                  ),
-                  child: Card(
-                    margin: EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                    color: item.isLowStock ? Colors.red[50] : Colors.white,
-                    child: ListTile(
-                      leading: CircleAvatar(
-                        backgroundColor:
-                            item.isLowStock ? Colors.red : Colors.green,
-                        child: Text(
-                            '${((item.quantity / 5000) * 100).toInt()}%',
-                            style: TextStyle(color: Colors.white)),
+                return ListTile(
+                  title: Text(item.productName),
+                  subtitle: Text(
+                      '${item.quantity.toStringAsFixed(2)} ${item.unit}${item.expiryDate != null ? ', Expiry: ${DateFormat('yyyy-MM-dd').format(item.expiryDate!)}' : ''}'),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      CustomButton(
+                        text: 'View',
+                        onPressed: () => _viewItem(context, item.productName),
                       ),
-                      title: Text(item.name,
-                          style:
-                              GoogleFonts.poppins(fontWeight: FontWeight.w600)),
-                      subtitle: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                              '${item.quantity.toStringAsFixed(0)} ${item.unit}'),
-                          Text(
-                              'Price/Unit: ₱${item.pricePerUnit.toStringAsFixed(2)}'),
-                          Text(
-                              'Total Cost: ₱${item.totalCost.toStringAsFixed(2)}'),
-                        ],
+                      CustomButton(
+                        text: 'Edit',
+                        onPressed: () => _addEditItem(context, item: item),
                       ),
-                      trailing: IconButton(
-                        icon: Icon(Icons.edit, color: Colors.blue),
-                        onPressed: () => _editItem(item),
-                      ),
-                    ),
+                    ],
                   ),
                 );
               },
             ),
-          ),
-          _buildAddStockButton(),
-        ],
+      bottomNavigationBar: CustomButton(
+        text: 'Add Item',
+        onPressed: () => _addEditItem(context),
       ),
     );
-  }
-
-  Widget _buildAddStockButton() {
-    return Container(
-      padding: EdgeInsets.all(16),
-      child: ElevatedButton.icon(
-        onPressed: _showAddDialog,
-        icon: Icon(Icons.add),
-        label: Text('Add New Stock', style: GoogleFonts.poppins(fontSize: 16)),
-        style: ElevatedButton.styleFrom(
-          backgroundColor: Colors.green,
-          minimumSize: Size(double.infinity, 56),
-        ),
-      ),
-    );
-  }
-
-  void _showAddDialog() {
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text('Add New Ingredient', style: GoogleFonts.poppins()),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                  controller: _nameController,
-                  decoration: InputDecoration(labelText: 'Name')),
-              TextField(
-                  controller: _unitController,
-                  decoration: InputDecoration(labelText: 'Unit (g/ml/pc)')),
-              TextField(
-                  controller: _quantityController,
-                  keyboardType: TextInputType.number,
-                  decoration: InputDecoration(labelText: 'Quantity')),
-              TextField(
-                  controller: _priceController,
-                  keyboardType: TextInputType.number,
-                  decoration: InputDecoration(labelText: 'Price per Unit')),
-              TextField(
-                  controller: _categoryController,
-                  decoration: InputDecoration(labelText: 'Category')),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(context), child: Text('Cancel')),
-          ElevatedButton(
-            onPressed: _addItem,
-            child: Text('ADD'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _addItem() async {
-    final name = _nameController.text.trim();
-    final unit = _unitController.text.trim();
-    final quantity = double.tryParse(_quantityController.text) ?? 0;
-    final price = double.tryParse(_priceController.text) ?? 0;
-    final category = _categoryController.text.trim();
-
-    if (name.isEmpty ||
-        unit.isEmpty ||
-        quantity <= 0 ||
-        price <= 0 ||
-        category.isEmpty) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('Please fill all fields')));
-      return;
-    }
-
-    final ingredient = Ingredient(
-      name: name,
-      unit: unit,
-      quantity: quantity,
-      pricePerUnit: price,
-      category: category,
-    );
-
-    await _inventoryService.addIngredient(ingredient);
-    Navigator.pop(context);
-    _clearControllers();
-    _loadInventory();
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text('✅ Added $name!')));
-  }
-
-  void _editItem(Ingredient item) {
-    _quantityController.text = item.quantity.toString();
-    _priceController.text = item.pricePerUnit.toString();
-
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text('Edit ${item.name}', style: GoogleFonts.poppins()),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-                controller: _quantityController,
-                keyboardType: TextInputType.number,
-                decoration: InputDecoration(labelText: 'Quantity')),
-            TextField(
-                controller: _priceController,
-                keyboardType: TextInputType.number,
-                decoration: InputDecoration(labelText: 'Price per Unit')),
-          ],
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(context), child: Text('Cancel')),
-          ElevatedButton(
-            onPressed: () => _saveEdit(item),
-            child: Text('SAVE'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _saveEdit(Ingredient item) async {
-    final quantity = double.tryParse(_quantityController.text) ?? 0;
-    final price = double.tryParse(_priceController.text) ?? 0;
-
-    if (quantity <= 0 || price <= 0) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('Invalid values')));
-      return;
-    }
-
-    await _inventoryService.updateIngredient(item.id!, quantity, price);
-    Navigator.pop(context);
-    _clearControllers();
-    _loadInventory();
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text('✅ Updated ${item.name}!')));
-  }
-
-  Future<void> _deleteItem(Ingredient item) async {
-    await _inventoryService.deleteIngredient(item.id!);
-    _loadInventory();
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text('🗑️ Deleted ${item.name}!')));
-  }
-
-  void _clearControllers() {
-    _nameController.clear();
-    _unitController.clear();
-    _quantityController.clear();
-    _priceController.clear();
-    _categoryController.clear();
   }
 }

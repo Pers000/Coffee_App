@@ -1,350 +1,177 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
-import '../services/recipe_service.dart';
-import '../services/inventory_service.dart';
+import 'package:provider/provider.dart';
+import 'package:kaffy_coffee/models/product.dart';
+import 'package:kaffy_coffee/providers/app_provider.dart';
+import 'package:kaffy_coffee/widgets/custom_button.dart';
 
-class ProductManagerScreen extends StatefulWidget {
-  @override
-  _ProductManagerScreenState createState() => _ProductManagerScreenState();
-}
+class ProductManagerScreen extends StatelessWidget {
+  const ProductManagerScreen({Key? key}) : super(key: key);
 
-class _ProductManagerScreenState extends State<ProductManagerScreen> {
-  final InventoryService _inventoryService = InventoryService.instance;
-  List<String> products = [];
-  Map<String, Map<String, double>> recipes = {};
-  final _newProductController = TextEditingController();
-  final _newPriceController = TextEditingController();
+  void _addEditProduct(BuildContext context, {Product? product}) async {
+    final nameController = TextEditingController(text: product?.name ?? '');
+    double basePrice = product?.basePrice ?? 0.0;
+    final sizePrices = Map<String, double>.from(
+        product?.sizePrices ?? {'Small': 0.0, 'Medium': 0.0, 'Large': 0.0});
+    final tempPrices = Map<String, double>.from(
+        product?.tempPrices ?? {'Hot': 0.0, 'Cold': 0.0});
+    final selectedIngredients = <String, double>{};
+    final inventory = Provider.of<AppProvider>(context, listen: false)
+        .inventory
+        .map((item) => item.productName)
+        .toSet();
 
-  @override
-  void initState() {
-    super.initState();
-    _loadProducts();
-  }
-
-  Future<void> _loadProducts() async {
-    setState(() {
-      products = RecipeService.recipes.keys.toList();
-      recipes = Map.from(RecipeService.recipes);
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Color(0xFFF5F5F5),
-      appBar: AppBar(
-        title: Text('Product Manager 👑', style: GoogleFonts.poppins()),
-        backgroundColor: Colors.purple,
-        foregroundColor: Colors.white,
-      ),
-      body: Column(
-        children: [
-          // ADD NEW PRODUCT
-          _buildAddProductSection(),
-          SizedBox(height: 16),
-          // PRODUCTS LIST
-          Expanded(child: _buildProductsList()),
-        ],
-      ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _loadProducts,
-        child: Icon(Icons.refresh),
-        backgroundColor: Colors.amber[600],
-      ),
-    );
-  }
-
-  Widget _buildAddProductSection() {
-    return Container(
-      margin: EdgeInsets.all(16),
-      padding: EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [BoxShadow(color: Colors.black12, blurRadius: 8)],
-      ),
-      child: Column(
-        children: [
-          Text('Add New Product',
-              style: GoogleFonts.poppins(
-                  fontSize: 18, fontWeight: FontWeight.bold)),
-          SizedBox(height: 16),
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: _newProductController,
-                  decoration: InputDecoration(
-                    labelText: 'Product Name',
-                    border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12)),
-                    prefixIcon: Icon(Icons.add),
-                  ),
-                ),
-              ),
-              SizedBox(width: 12),
-              Expanded(
-                child: TextField(
-                  controller: _newPriceController,
-                  keyboardType: TextInputType.number,
-                  decoration: InputDecoration(
-                    labelText: 'Price ₱',
-                    border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12)),
-                    prefixIcon: Icon(Icons.attach_money),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          SizedBox(height: 12),
-          ElevatedButton.icon(
-            onPressed: _addNewProduct,
-            icon: Icon(Icons.add_circle_outline),
-            label: Text('ADD PRODUCT'),
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.green),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildProductsList() {
-    return ListView.builder(
-      itemCount: products.length,
-      itemBuilder: (context, index) {
-        final productName = products[index];
-        final recipe = recipes[productName] ?? {};
-        return Card(
-          margin: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-          child: ExpansionTile(
-            leading: CircleAvatar(
-              backgroundColor: Colors.amber[600],
-              child: Icon(Icons.local_cafe, color: Colors.white),
-            ),
-            title: Text(productName,
-                style: GoogleFonts.poppins(fontWeight: FontWeight.bold)),
-            subtitle: Text('Ingredients: ${recipe.length}',
-                style: GoogleFonts.poppins()),
-            children: [
-              // Recipe Ingredients
-              ...recipe.entries
-                  .map((entry) => ListTile(
-                        dense: true,
-                        leading: Icon(Icons.inventory_2, size: 20),
-                        title: Text(
-                            '${entry.value.toStringAsFixed(1)}g ${entry.key}'),
-                        trailing: Row(
-                          mainAxisSize: MainAxisSize.min,
+    await showDialog(
+      context: context,
+      builder: (context) {
+        return StatefulBuilder(
+          builder: (context, setState) {
+            return AlertDialog(
+              title: Text(product == null ? 'Add Product' : 'Edit Product'),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextField(
+                      controller: nameController,
+                      decoration:
+                          const InputDecoration(labelText: 'Product Name'),
+                    ),
+                    TextField(
+                      decoration:
+                          const InputDecoration(labelText: 'Base Price'),
+                      keyboardType: TextInputType.number,
+                      onChanged: (value) =>
+                          basePrice = double.tryParse(value) ?? 0.0,
+                    ),
+                    const Text('Size Prices:'),
+                    ...sizePrices.keys.map((size) => TextField(
+                          decoration: InputDecoration(labelText: '$size Price'),
+                          keyboardType: TextInputType.number,
+                          onChanged: (value) =>
+                              sizePrices[size] = double.tryParse(value) ?? 0.0,
+                        )),
+                    const Text('Temperature Prices:'),
+                    ...tempPrices.keys.map((temp) => TextField(
+                          decoration: InputDecoration(labelText: '$temp Price'),
+                          keyboardType: TextInputType.number,
+                          onChanged: (value) =>
+                              tempPrices[temp] = double.tryParse(value) ?? 0.0,
+                        )),
+                    const Text(
+                        'Select Ingredients from Inventory (Amount per unit):'),
+                    ...inventory.map((ingredient) => Row(
                           children: [
-                            IconButton(
-                              icon: Icon(Icons.edit, size: 20),
-                              onPressed: () => _editIngredient(
-                                  productName, entry.key, entry.value),
+                            Checkbox(
+                              value:
+                                  selectedIngredients.containsKey(ingredient),
+                              onChanged: (value) {
+                                setState(() {
+                                  if (value!)
+                                    selectedIngredients[ingredient] = 1.0;
+                                  else
+                                    selectedIngredients.remove(ingredient);
+                                });
+                              },
                             ),
-                            IconButton(
-                              icon: Icon(Icons.delete,
-                                  size: 20, color: Colors.red),
-                              onPressed: () =>
-                                  _removeIngredient(productName, entry.key),
+                            Text(ingredient),
+                            Expanded(
+                              child: TextField(
+                                decoration:
+                                    const InputDecoration(labelText: 'Amount'),
+                                keyboardType: TextInputType.number,
+                                onChanged: (value) {
+                                  if (selectedIngredients
+                                      .containsKey(ingredient)) {
+                                    selectedIngredients[ingredient] =
+                                        double.tryParse(value) ?? 1.0;
+                                  }
+                                },
+                              ),
                             ),
                           ],
-                        ),
-                      ))
-                  .toList(),
-              // ADD INGREDIENT BUTTON
-              ListTile(
-                dense: true,
-                leading: Icon(Icons.add, color: Colors.green),
-                title: Text('Add Ingredient',
-                    style: GoogleFonts.poppins(color: Colors.green)),
-                trailing: Icon(Icons.arrow_forward_ios, size: 16),
-                onTap: () => _addIngredientToProduct(productName),
+                        )),
+                  ],
+                ),
               ),
-              // DELETE PRODUCT
-              ListTile(
-                dense: true,
-                tileColor: Colors.red[50],
-                leading: Icon(Icons.delete_forever, color: Colors.red),
-                title: Text('Delete Product',
-                    style: GoogleFonts.poppins(color: Colors.red)),
-                onTap: () => _deleteProduct(productName),
-              ),
-            ],
-          ),
+              actions: [
+                CustomButton(
+                  text: 'Save',
+                  onPressed: () {
+                    if (nameController.text.isNotEmpty) {
+                      final newProduct = Product(
+                        name: nameController.text,
+                        basePrice: basePrice,
+                        sizePrices: sizePrices,
+                        tempPrices: tempPrices,
+                        ingredients: selectedIngredients,
+                      );
+                      final provider =
+                          Provider.of<AppProvider>(context, listen: false);
+                      if (product == null) {
+                        provider.products.add(newProduct);
+                      } else {
+                        final index = provider.products.indexOf(product);
+                        if (index != -1) provider.products[index] = newProduct;
+                      }
+                      provider.notifyListeners();
+                      Navigator.pop(context);
+                    }
+                  },
+                ),
+              ],
+            );
+          },
         );
       },
     );
   }
 
-  void _addNewProduct() {
-    final name = _newProductController.text.trim();
-    final priceText = _newPriceController.text.trim();
-
-    if (name.isEmpty || priceText.isEmpty) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('Enter name & price')));
-      return;
-    }
-
-    final price = double.tryParse(priceText);
-    if (price == null) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('Invalid price')));
-      return;
-    }
-
-    setState(() {
-      products.add(name);
-      recipes[name] = {};
-      RecipeService.recipes[name] = {};
-    });
-
-    _newProductController.clear();
-    _newPriceController.clear();
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text('✅ $name added!')));
+  void _deleteProduct(BuildContext context, Product product) {
+    Provider.of<AppProvider>(context, listen: false).products.remove(product);
+    Provider.of<AppProvider>(context, listen: false).notifyListeners();
   }
 
-  void _editIngredient(String product, String ingredient, double quantity) {
-    final controller = TextEditingController(text: quantity.toStringAsFixed(1));
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text('Edit $ingredient', style: GoogleFonts.poppins()),
-        content: TextField(
-          controller: controller,
-          keyboardType: TextInputType.number,
-          decoration: InputDecoration(labelText: 'Quantity (g/ml/pc)'),
+  @override
+  Widget build(BuildContext context) {
+    final products = Provider.of<AppProvider>(context).products;
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Product Manager'),
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back),
+          onPressed: () => Navigator.pushNamed(context, '/menu'),
         ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(context), child: Text('Cancel')),
-          ElevatedButton(
-            onPressed: () {
-              final newQty = double.tryParse(controller.text);
-              if (newQty != null && newQty > 0) {
-                setState(() {
-                  recipes[product]![ingredient] = newQty;
-                  RecipeService.recipes[product]![ingredient] = newQty;
-                });
-                Navigator.pop(context);
-                ScaffoldMessenger.of(context)
-                    .showSnackBar(SnackBar(content: Text('✅ Updated!')));
-              }
-            },
-            child: Text('SAVE'),
-          ),
-        ],
       ),
-    );
-  }
-
-  void _addIngredientToProduct(String product) async {
-    final inventory = await _inventoryService.getInventory();
-    final ingredientNames = inventory.map((i) => i.name).toList();
-
-    String? selectedIngredient;
-    double? quantity;
-
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text('Add Ingredient to $product'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            DropdownButtonFormField<String>(
-              decoration: InputDecoration(labelText: 'Ingredient'),
-              items: ingredientNames
-                  .map((name) =>
-                      DropdownMenuItem(value: name, child: Text(name)))
-                  .toList(),
-              onChanged: (value) => selectedIngredient = value,
+      body: products.isEmpty
+          ? const Center(child: Text('No products added yet.'))
+          : ListView.builder(
+              itemCount: products.length,
+              itemBuilder: (context, index) {
+                final product = products[index];
+                return ListTile(
+                  title: Text(product.name),
+                  subtitle: Text(
+                      'Base Price: \$${product.basePrice.toStringAsFixed(2)}'),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      CustomButton(
+                        text: 'Edit',
+                        onPressed: () =>
+                            _addEditProduct(context, product: product),
+                      ),
+                      CustomButton(
+                        text: 'Delete',
+                        onPressed: () => _deleteProduct(context, product),
+                      ),
+                    ],
+                  ),
+                );
+              },
             ),
-            SizedBox(height: 16),
-            TextField(
-              keyboardType: TextInputType.number,
-              decoration: InputDecoration(labelText: 'Quantity (g/ml/pc)'),
-              onChanged: (value) => quantity = double.tryParse(value),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(context), child: Text('Cancel')),
-          ElevatedButton(
-            onPressed:
-                selectedIngredient != null && quantity != null && quantity! > 0
-                    ? () {
-                        setState(() {
-                          recipes[product]![selectedIngredient!] = quantity!;
-                          RecipeService.recipes[product]![selectedIngredient!] =
-                              quantity!;
-                        });
-                        Navigator.pop(context);
-                        ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text('✅ Added ingredient!')));
-                      }
-                    : null,
-            child: Text('ADD'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _removeIngredient(String product, String ingredient) {
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text('Remove $ingredient?'),
-        content: Text('This will remove $ingredient from $product recipe.'),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(context), child: Text('Cancel')),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
-            onPressed: () {
-              setState(() {
-                recipes[product]!.remove(ingredient);
-                RecipeService.recipes[product]!.remove(ingredient);
-              });
-              Navigator.pop(context);
-              ScaffoldMessenger.of(context)
-                  .showSnackBar(SnackBar(content: Text('✅ Removed!')));
-            },
-            child: Text('REMOVE', style: TextStyle(color: Colors.white)),
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _deleteProduct(String product) {
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text('Delete $product?'),
-        content: Text('This will permanently delete $product and its recipe.'),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(context), child: Text('Cancel')),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
-            onPressed: () {
-              setState(() {
-                products.remove(product);
-                recipes.remove(product);
-                RecipeService.recipes.remove(product);
-              });
-              Navigator.pop(context);
-              ScaffoldMessenger.of(context)
-                  .showSnackBar(SnackBar(content: Text('✅ Deleted $product!')));
-            },
-            child: Text('DELETE', style: TextStyle(color: Colors.white)),
-          ),
-        ],
+      bottomNavigationBar: CustomButton(
+        text: 'Add Product',
+        onPressed: () => _addEditProduct(context),
       ),
     );
   }
